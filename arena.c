@@ -4,13 +4,14 @@
 Arena arena;
 
 int main() {
-	arena = apollo_arena_init(4096);
+	arena = apollo_arena_init(getpagesize());
 
 	char *ptr = apollo_arena_alloc(&arena, sizeof(char) * 10);
 
 	for (int i = 0; i < 10; i++) {
 		ptr[i] = i + 'a';
 	}
+	ptr[9] = '\0';
 	printf("String %s\n", ptr);
 
 	int *inbrs = apollo_arena_alloc(&arena, sizeof(int) * 5);
@@ -20,6 +21,8 @@ int main() {
 		inbrs[i] = i + 'a';
 		printf(" %d\n", inbrs[i]);
 	}
+
+	char *lol = apollo_arena_alloc(&arena, 5000);
 
 	apollo_arena_free(&arena);
 }
