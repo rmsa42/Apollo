@@ -2,5 +2,5 @@
 
 C libraries for a variety of things
 
-Most of this libraries abord a topic of programming i tried to learn by making something
+Most of this libraries address a topic of programming i tried to learn by making a small library about it
 
