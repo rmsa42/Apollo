@@ -218,7 +218,7 @@ typedef struct Apollo_arr_header {
 #include <stdint.h>
 #include <string.h>
 
-#define APOLLO_HASHMAP_INIT_CAPACITY 10
+#define APOLLO_HASHMAP_INIT_BUCKET_NBR 10
 
 static int hash_4B(uint32_t k) {
 	int index = k * 5;
@@ -237,15 +237,15 @@ static int hash_8B(uint64_t k) {
 	return (index);
 }
 
-static int hash(void *key, size_t type_size) {
+static int hash(void *key, size_t type_size, size_t nbr_bucket) {
 	if (type_size < 8) {
 		uint32_t k = 0;
 		memcpy(&k, key, type_size);
-		return (hash_4B(k));
+		return (hash_4B(k) % nbr_bucket);
 	}
 	uint64_t k = 0;
 	memcpy(&k, key, sizeof(uintptr_t));
-	return (hash_8B(k));
+	return (hash_8B(k) % nbr_bucket);
 }
 
 #define HASHMAP_DECL(HASHMAP_NAME, HASHMAP_KEY_TYPE, HASHMAP_VALUE_TYPE) _HASHMAP_DECL(HASHMAP_NAME, HASHMAP_KEY_TYPE, HASHMAP_VALUE_TYPE, CAT(HASHMAP_NAME, Bucket), CAT(HASHMAP_NAME, List))
@@ -255,62 +255,113 @@ static int hash(void *key, size_t type_size) {
 	typedef struct HASHMAP_BUCKET {																					  \
 		HASHMAP_KEY_TYPE key;                                                                                         \
 		HASHMAP_VALUE_TYPE data;                                                                                      \
+		struct HASHMAP_BUCKET *next;																				  \
 	} HASHMAP_BUCKET;																								  \
 																													  \
-	LIST_DECL(HASHMAP_LIST, HASHMAP_BUCKET)																			  \
-																													  \
 	typedef struct HASHMAP_NAME {                                                                                     \
-		HASHMAP_LIST *bucket;																						  \
+		HASHMAP_BUCKET **bucket;																					  \
+		HASHMAP_BUCKET *free_list;																					  \
+		size_t nbr_bucket;																							  \
 	} HASHMAP_NAME;                                                                                                   \
 																													  \
-	void FUNC_DECL(HASHMAP_NAME, _push)(HASHMAP_NAME **hmap, HASHMAP_KEY_TYPE key, HASHMAP_VALUE_TYPE data);		  \
+	HASHMAP_NAME FUNC_DECL(HASHMAP_NAME, _init)();																	  \
+	void FUNC_DECL(HASHMAP_NAME, _push)(HASHMAP_NAME *hmap, HASHMAP_KEY_TYPE key, HASHMAP_VALUE_TYPE data);			  \
 	HASHMAP_VALUE_TYPE FUNC_DECL(HASHMAP_NAME, _get)(HASHMAP_NAME *hmap, HASHMAP_KEY_TYPE key);						  \
-	size_t FUNC_DECL(HASHMAP_NAME, _size)(HASHMAP_NAME *hmap);														  \
-	bool FUNC_DECL(HASHMAP_NAME, _empty)(HASHMAP_NAME *hmap);														  \
+	void FUNC_DECL(HASHMAP_NAME, _remove)(HASHMAP_NAME *hmap, HASHMAP_KEY_TYPE key);								  \
 	void FUNC_DECL(HASHMAP_NAME, _free)(HASHMAP_NAME *hmap);														  \
 
-#define HASHMAP_IMPL(HASHMAP_NAME, HASHMAP_KEY_TYPE, HASHMAP_VALUE_TYPE) _HASHMAP_IMPL(HASHMAP_NAME, HASHMAP_KEY_TYPE, HASHMAP_VALUE_TYPE, CAT(HASHMAP_NAME, Bucket), CAT(HASHMAP_NAME, List))
+#define HASHMAP_IMPL(HASHMAP_NAME, HASHMAP_KEY_TYPE, HASHMAP_VALUE_TYPE) _HASHMAP_IMPL(HASHMAP_NAME, HASHMAP_KEY_TYPE, HASHMAP_VALUE_TYPE, CAT(HASHMAP_NAME, Bucket))
 
-#define _HASHMAP_IMPL(HASHMAP_NAME, HASHMAP_KEY_TYPE, HASHMAP_VALUE_TYPE, HASHMAP_BUCKET, HASHMAP_LIST)               \
+#define _HASHMAP_IMPL(HASHMAP_NAME, HASHMAP_KEY_TYPE, HASHMAP_VALUE_TYPE, HASHMAP_BUCKET)							  \
 																													  \
-	LIST_IMPL(HASHMAP_LIST, HASHMAP_BUCKET)																			  \
-                                                                                                                      \
-	void FUNC_DECL(HASHMAP_NAME, _push)(HASHMAP_NAME **hmap, HASHMAP_KEY_TYPE key, HASHMAP_VALUE_TYPE data) {		  \
-		if (*hmap == NULL) {                                                                                          \
-			apollo_arr_init(*hmap, APOLLO_HASHMAP_INIT_CAPACITY, sizeof(HASHMAP_NAME));                               \
-			memset(*hmap, 0, sizeof(HASHMAP_NAME) * APOLLO_HASHMAP_INIT_CAPACITY);									  \
-		}                                                                                                             \
-		Apollo_arr_header *header = GET_APOLLO_ARR_HEADER(*hmap);                                                     \
+	HASHMAP_NAME FUNC_DECL(HASHMAP_NAME, _init)() {																	  \
+		HASHMAP_NAME hmap;																							  \
 																													  \
-		int index = hash((void *)&key, sizeof(HASHMAP_KEY_TYPE)) & (header->capacity - 1);                            \
-		HASHMAP_LIST **ptr = &apollo_arr_at(*hmap, index).bucket;													  \
-		CAT(HASHMAP_LIST, _push_back)(ptr, (HASHMAP_BUCKET){ key, data });											  \
-		header->count++;                                                                                              \
+		hmap.nbr_bucket = APOLLO_HASHMAP_INIT_BUCKET_NBR;															  \
+		hmap.free_list = NULL;																						  \
+		hmap.bucket = calloc(hmap.nbr_bucket, sizeof(HASHMAP_BUCKET *));											  \
+		return (hmap);																								  \
+	}																												  \
+																													  \
+	void FUNC_DECL(HASHMAP_NAME, _push)(HASHMAP_NAME *hmap, HASHMAP_KEY_TYPE key, HASHMAP_VALUE_TYPE data) {		  \
+		int index = hash((void *)&key, sizeof(HASHMAP_KEY_TYPE), hmap->nbr_bucket);									  \
+		HASHMAP_BUCKET **bucket = &hmap->bucket[index];																  \
+		HASHMAP_BUCKET *entry;																						  \
+																													  \
+		if (hmap->free_list != NULL) {																				  \
+			entry = hmap->free_list;																				  \
+			hmap->free_list = entry->next;																			  \
+		} else {																									  \
+			entry = malloc(sizeof(HASHMAP_BUCKET));																	  \
+		}																											  \
+		entry->key = key;																							  \
+		entry->data = data;																							  \
+		if (*bucket == NULL) {																						  \
+			entry->next = NULL;																						  \
+			*bucket = entry;																						  \
+			return;																									  \
+		}																											  \
+		entry->next = (*bucket)->next;																				  \
+		(*bucket)->next = entry;																					  \
 	}                                                                                                                 \
                                                                                                                       \
 	HASHMAP_VALUE_TYPE FUNC_DECL(HASHMAP_NAME, _get)(HASHMAP_NAME *hmap, HASHMAP_KEY_TYPE key) {					  \
-		HASHMAP_LIST *tmp;																							  \
-                                                                                                                      \
-		int index = hash((void *)&key, sizeof(HASHMAP_KEY_TYPE)) & (apollo_arr_capacity(hmap) - 1);                   \
-		tmp = hmap[index].bucket;																					  \
-		while (tmp->data.key != key) {																				  \
-			tmp = tmp->next;																						  \
+		int index = hash((void *)&key, sizeof(HASHMAP_KEY_TYPE), hmap->nbr_bucket);									  \
+		HASHMAP_BUCKET *entries = hmap->bucket[index];																  \
+																													  \
+		while (entries->key != key) {																				  \
+			entries = entries->next;																				  \
 		}																											  \
-		return (tmp->data.data);																					  \
+		return (entries->data);																						  \
 	}                                                                                                                 \
-                                                                                                                      \
-	size_t FUNC_DECL(HASHMAP_NAME, _size)(HASHMAP_NAME *hmap) {														  \
-		return (apollo_arr_size(hmap));                                                                               \
-	}                                                                                                                 \
-                                                                                                                      \
-	bool FUNC_DECL(HASHMAP_NAME, _empty)(HASHMAP_NAME *hmap) {														  \
-		return (apollo_arr_empty(hmap));                                                                              \
-	}                                                                                                                 \
-                                                                                                                      \
+																													  \
+	void FUNC_DECL(HASHMAP_NAME, _remove)(HASHMAP_NAME *hmap, HASHMAP_KEY_TYPE key) {								  \
+		int index = hash((void *)&key, sizeof(HASHMAP_KEY_TYPE), hmap->nbr_bucket);									  \
+		HASHMAP_BUCKET **bucket = &hmap->bucket[index];																  \
+		HASHMAP_BUCKET *entries = *bucket;																			  \
+		HASHMAP_BUCKET *prev = *bucket;																				  \
+																													  \
+		while (entries->key != key) {																				  \
+			prev = entries;																							  \
+			entries = entries->next;																				  \
+		}																											  \
+		if (entries == *bucket) {																					  \
+			*bucket = entries->next;																				  \
+		} else {																									  \
+			prev->next = entries->next;																				  \
+		}																											  \
+		entries->next = NULL;																						  \
+		if (hmap->free_list == NULL) {																				  \
+			hmap->free_list = entries;																				  \
+			return;																									  \
+		}																											  \
+		entries->next = hmap->free_list->next;																		  \
+		hmap->free_list->next = entries;																			  \
+	}																												  \
+																													  \
 	void FUNC_DECL(HASHMAP_NAME, _free)(HASHMAP_NAME *hmap) {														  \
-		for (size_t i = 0; i < apollo_arr_capacity(hmap); i++) {													  \
-			CAT(HASHMAP_LIST, _free)(&hmap[i].bucket);																  \
+		for (size_t i = 0; i < hmap->nbr_bucket; i++) {																  \
+			HASHMAP_BUCKET *entries = hmap->bucket[i];																  \
+			while (entries != NULL) {																				  \
+				HASHMAP_BUCKET *tmp = entries;																		  \
+				entries = entries->next;																			  \
+				free(tmp);																							  \
+			}																										  \
 		}																											  \
-		apollo_arr_free(hmap);                                                                                        \
+		free(hmap->bucket);																							  \
+		hmap->bucket = NULL;																						  \
+	}																												  \
+																													  \
+	void FUNC_DECL(HASHMAP_NAME, _print)(HASHMAP_NAME *hmap) {														  \
+		for (size_t i = 0; i < hmap->nbr_bucket; i++) {																  \
+			HASHMAP_BUCKET *entries = hmap->bucket[i];																  \
+			printf("Bucket %zu:", i);																				  \
+			while (entries != NULL) {																				  \
+				printf(" [%d -> %d]", entries->key, entries->data);													  \
+				entries = entries->next;																			  \
+			}																										  \
+			printf("\n");																							  \
+		}																											  \
 	}																												  \
 // End Hashmap
+
