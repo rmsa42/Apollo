@@ -17,7 +17,7 @@ int main() {
 	int *inbrs = apollo_arena_alloc(&arena, sizeof(int) * 5);
 
 	printf("Inbrs\n");
-	for (int i = 0; i < 5 * sizeof(int); i++) {
+	for (int i = 0; i < 5; i++) {
 		inbrs[i] = i + 'a';
 		printf(" %d\n", inbrs[i]);
 	}

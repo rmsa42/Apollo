@@ -1,3 +1,6 @@
+#ifndef ARENA_H
+#define ARENA_H
+
 #include <stdbool.h>
 #include <unistd.h>
 
@@ -5,24 +8,23 @@ typedef struct Arena {
 	void *heap;
 	size_t offset;
 	size_t capacity;
-	bool init;
 } Arena;
 
-#define ARENA_IMPL
+#endif
+
+//#define ARENA_IMPL // Just for lsp code color
 #ifdef ARENA_IMPL
 
 #include <sys/mman.h>
 #include <assert.h>
 #include <stdio.h>
 
-// Align to 16 bytes
-#define alignptr(offset) ((offset) + 15) & ~(15)
+#define alignptr(offset, alignment) ((offset) + alignment - 1) & ~(alignment - 1)
 
-static Arena apollo_arena_init(size_t size) {
+static Arena apollo_arena_init(size_t capacity) {
 	Arena arena;
 
-	arena.init = true;
-	arena.capacity = size;
+	arena.capacity = capacity;
 	arena.offset = 0;
 	arena.heap = mmap(NULL, arena.capacity, PROT_READ | PROT_WRITE, MAP_ANONYMOUS | MAP_PRIVATE, -1, 0);
 	assert(arena.heap != MAP_FAILED);
@@ -31,7 +33,7 @@ static Arena apollo_arena_init(size_t size) {
 }
 
 static void *apollo_arena_alloc(Arena *arena, size_t size) {
-	size_t asize = alignptr(size);
+	size_t asize = alignptr(size, 16);
 	void *ptr = (char *)arena->heap + arena->offset;
 
 	arena->offset += asize;
