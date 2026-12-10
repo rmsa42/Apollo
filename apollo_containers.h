@@ -262,6 +262,7 @@ static int hash(void *key, size_t type_size, size_t nbr_bucket) {
 		HASHMAP_BUCKET **bucket;																					  \
 		HASHMAP_BUCKET *free_list;																					  \
 		size_t nbr_bucket;																							  \
+		size_t nbr_stored_ele;																						  \
 	} HASHMAP_NAME;                                                                                                   \
 																													  \
 	HASHMAP_NAME FUNC_DECL(HASHMAP_NAME, _init)();																	  \
@@ -278,6 +279,7 @@ static int hash(void *key, size_t type_size, size_t nbr_bucket) {
 		HASHMAP_NAME hmap;																							  \
 																													  \
 		hmap.nbr_bucket = APOLLO_HASHMAP_INIT_BUCKET_NBR;															  \
+		hmap.nbr_stored_ele = 0;																					  \
 		hmap.free_list = NULL;																						  \
 		hmap.bucket = calloc(hmap.nbr_bucket, sizeof(HASHMAP_BUCKET *));											  \
 		return (hmap);																								  \
@@ -299,10 +301,11 @@ static int hash(void *key, size_t type_size, size_t nbr_bucket) {
 		if (*bucket == NULL) {																						  \
 			entry->next = NULL;																						  \
 			*bucket = entry;																						  \
-			return;																									  \
+		} else {																									  \
+			entry->next = (*bucket)->next;																			  \
+			(*bucket)->next = entry;																				  \
 		}																											  \
-		entry->next = (*bucket)->next;																				  \
-		(*bucket)->next = entry;																					  \
+		hmap->nbr_stored_ele++;																						  \
 	}                                                                                                                 \
                                                                                                                       \
 	HASHMAP_VALUE_TYPE FUNC_DECL(HASHMAP_NAME, _get)(HASHMAP_NAME *hmap, HASHMAP_KEY_TYPE key) {					  \
@@ -333,10 +336,11 @@ static int hash(void *key, size_t type_size, size_t nbr_bucket) {
 		entries->next = NULL;																						  \
 		if (hmap->free_list == NULL) {																				  \
 			hmap->free_list = entries;																				  \
-			return;																									  \
+		} else {																									  \
+			entries->next = hmap->free_list->next;																	  \
+			hmap->free_list->next = entries;																		  \
 		}																											  \
-		entries->next = hmap->free_list->next;																		  \
-		hmap->free_list->next = entries;																			  \
+		hmap->nbr_stored_ele--;																						  \
 	}																												  \
 																													  \
 	void FUNC_DECL(HASHMAP_NAME, _free)(HASHMAP_NAME *hmap) {														  \
@@ -363,5 +367,9 @@ static int hash(void *key, size_t type_size, size_t nbr_bucket) {
 			printf("\n");																							  \
 		}																											  \
 	}																												  \
+																													  \
+	float FUNC_DECL(HASHMAP_NAME, _load_factor)(HASHMAP_NAME *hmap) {			\
+		return (hmap->nbr_stored_ele / (float)hmap->nbr_bucket);				\
+	}																			\
 // End Hashmap
 

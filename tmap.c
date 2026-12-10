@@ -27,8 +27,10 @@ void test() {
 int main() {
 	HMap hmap = HMap_init();
 
+	printf("Load Factor %f\n", HMap_load_factor(&hmap));
 	printf("Hmap %p\n", hmap.bucket);
 	HMap_push(&hmap, 10, 20);
+	printf("Load Factor %f\n", HMap_load_factor(&hmap));
 	printf("10 %p\n", hmap.bucket[4]);
 	HMap_push(&hmap, 20, 30);
 	printf("Get %d\n", HMap_get(&hmap, 10));
@@ -39,6 +41,7 @@ int main() {
 	printf("Get %d\n", HMap_get(&hmap, 10));
 	HMap_push(&hmap, 30, 40);
 	printf("Get %d\n", HMap_get(&hmap, 30));
+	printf("Load Factor %f\n", HMap_load_factor(&hmap));
 
 	HMap_free(&hmap);
 	return (0);
