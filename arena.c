@@ -22,7 +22,12 @@ int main() {
 		printf(" %d\n", inbrs[i]);
 	}
 
-	char *lol = apollo_arena_alloc(&arena, 5000);
+	char *lol = apollo_arena_alloc(&arena, 4000);
 
+	lol = apollo_arena_alloc(&arena, 4000);
+	lol = apollo_arena_alloc(&arena, 4000);
+	lol = apollo_arena_alloc(&arena, 4000);
+
+	print_arenas(&arena);
 	apollo_arena_free(&arena);
 }
