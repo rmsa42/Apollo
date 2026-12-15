@@ -48,10 +48,12 @@ void test_rehash() {
 	HMap_push(&hmap, 4, 30);
 	HMap_push(&hmap, 6, 30);
 	HMap_push(&hmap, 13, 30);
+	//HMap_remove(&hmap, 4);
 
-	HMap_push(&hmap, 1, 30);
 	HMap_push(&hmap, 15, 30);
+	HMap_push(&hmap, 1, 30);
 
+	printf("Load Factor %f\n", HMap_load_factor(&hmap));
 	printf("Old hmap %p\n", hmap.bucket);
 	HMap_print(&hmap);
 	HMap_rehash(&hmap);

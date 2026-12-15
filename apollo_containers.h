@@ -278,6 +278,20 @@ static int hash(void *key, size_t type_size, size_t nbr_bucket) {
 
 #define _HASHMAP_IMPL(HASHMAP_NAME, HASHMAP_KEY_TYPE, HASHMAP_VALUE_TYPE, HASHMAP_BUCKET)							  \
 																													  \
+	static void push_front_entry(HASHMAP_BUCKET **list, HASHMAP_BUCKET *node) {										  \
+		node->next = *list;																							  \
+		*list = node;																								  \
+	}																												  \
+																													  \
+	static void pop_entry(HASHMAP_BUCKET **list, HASHMAP_BUCKET *node, HASHMAP_BUCKET *prev) {						  \
+		if (*list == node) {																						  \
+			*list = (*list)->next;																					  \
+			return;																									  \
+		}																											  \
+		prev->next = node->next;																					  \
+		node->next = NULL;																							  \
+	}																												  \
+																													  \
 	HASHMAP_NAME FUNC_DECL(HASHMAP_NAME, _init)() {																	  \
 		HASHMAP_NAME hmap;																							  \
 																													  \
@@ -301,13 +315,7 @@ static int hash(void *key, size_t type_size, size_t nbr_bucket) {
 		}																											  \
 		entry->key = key;																							  \
 		entry->data = data;																							  \
-		if (*bucket == NULL) {																						  \
-			entry->next = NULL;																						  \
-			*bucket = entry;																						  \
-		} else {																									  \
-			entry->next = (*bucket)->next;																			  \
-			(*bucket)->next = entry;																				  \
-		}																											  \
+		push_front_entry(bucket, entry);																			  \
 		hmap->nbr_stored_ele++;																						  \
 	}                                                                                                                 \
                                                                                                                       \
@@ -331,18 +339,8 @@ static int hash(void *key, size_t type_size, size_t nbr_bucket) {
 			prev = entries;																							  \
 			entries = entries->next;																				  \
 		}																											  \
-		if (entries == *bucket) {																					  \
-			*bucket = entries->next;																				  \
-		} else {																									  \
-			prev->next = entries->next;																				  \
-		}																											  \
-		entries->next = NULL;																						  \
-		if (hmap->free_list == NULL) {																				  \
-			hmap->free_list = entries;																				  \
-		} else {																									  \
-			entries->next = hmap->free_list->next;																	  \
-			hmap->free_list->next = entries;																		  \
-		}																											  \
+		pop_entry(bucket, entries, prev);																			  \
+		push_front_entry(&hmap->free_list, entries);																  \
 		hmap->nbr_stored_ele--;																						  \
 	}																												  \
 																													  \
@@ -358,37 +356,32 @@ static int hash(void *key, size_t type_size, size_t nbr_bucket) {
 		free(hmap->bucket);																							  \
 		hmap->bucket = NULL;																						  \
 	}																												  \
-																					\
-	void FUNC_DECL(HASHMAP_NAME, _rehash)(HASHMAP_NAME *hmap) {												\
-		size_t new_bucket_nbr = hmap->nbr_bucket * 2;\
-		printf("Rehashing\n");\
-		hmap->bucket = (HASHMAP_BUCKET **)realloc(hmap->bucket, new_bucket_nbr * sizeof(HASHMAP_BUCKET *));	\
-		for (size_t i = hmap->nbr_bucket; i < new_bucket_nbr; i++) {\
-			hmap->bucket[i] = NULL;\
-		}\
-		for (size_t i = 0; i < hmap->nbr_bucket; i++) {\
-			HASHMAP_BUCKET *entries = hmap->bucket[i];\
-			HASHMAP_BUCKET *prev = entries;\
-			while (entries != NULL) {\
-				int new_index = hash((void *)&entries->key, sizeof(HASHMAP_KEY_TYPE), new_bucket_nbr);\
-				if (new_index == i) {\
-					prev = entries;\
-					entries = entries->next;\
-					continue;\
-				}\
-				prev->next = entries->next;\
-				if (hmap->bucket[new_index] == NULL) {\
-					hmap->bucket[new_index] = entries;\
-				} else {\
-					entries->next = hmap->bucket[new_index];\
-					hmap->bucket[new_index] = entries;\
-				}\
-				printf("New %zu -> %d\n", i, new_index);\
-				prev = entries;\
-				entries = entries->next;																	\
-			}																								\
-		}																									\
-		hmap->nbr_bucket = new_bucket_nbr;\
+																													  \
+	void FUNC_DECL(HASHMAP_NAME, _rehash)(HASHMAP_NAME *hmap) {														  \
+		size_t new_bucket_nbr = hmap->nbr_bucket * 2;																  \
+		printf("Rehashing\n");																						  \
+		hmap->bucket = realloc(hmap->bucket, new_bucket_nbr * sizeof(HASHMAP_BUCKET *));							  \
+		for (size_t i = hmap->nbr_bucket; i < new_bucket_nbr; i++) {												  \
+			hmap->bucket[i] = NULL;																					  \
+		}																											  \
+		for (size_t i = 0; i < hmap->nbr_bucket; i++) {																  \
+			HASHMAP_BUCKET *entries = hmap->bucket[i];																  \
+			HASHMAP_BUCKET *prev = entries;																			  \
+			while (entries != NULL) {																				  \
+				int new_index = hash((void *)&entries->key, sizeof(HASHMAP_KEY_TYPE), new_bucket_nbr);				  \
+				if (new_index == i) {																				  \
+					prev = entries;																					  \
+					entries = entries->next;																		  \
+					continue;																						  \
+				}																									  \
+				printf("New %zu -> %d, Key %d\n", i, new_index, prev->key);											  \
+				pop_entry(&hmap->bucket[i], entries, prev);															  \
+				push_front_entry(&hmap->bucket[new_index], entries);												  \
+				prev = entries;																						  \
+				entries = entries->next;																			  \
+			}																										  \
+		}																											  \
+		hmap->nbr_bucket = new_bucket_nbr;																			  \
 	}																												  \
 																													  \
 	void FUNC_DECL(HASHMAP_NAME, _print)(HASHMAP_NAME *hmap) {														  \
