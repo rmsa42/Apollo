@@ -270,6 +270,9 @@ static int hash(void *key, size_t type_size, size_t nbr_bucket) {
 	HASHMAP_VALUE_TYPE FUNC_DECL(HASHMAP_NAME, _get)(HASHMAP_NAME *hmap, HASHMAP_KEY_TYPE key);						  \
 	void FUNC_DECL(HASHMAP_NAME, _remove)(HASHMAP_NAME *hmap, HASHMAP_KEY_TYPE key);								  \
 	void FUNC_DECL(HASHMAP_NAME, _free)(HASHMAP_NAME *hmap);														  \
+	size_t FUNC_DECL(HASHMAP_NAME, _size)(HASHMAP_NAME *hmap);														  \
+	float FUNC_DECL(HASHMAP_NAME, _load_factor)(HASHMAP_NAME *hmap);												  \
+	size_t FUNC_DECL(HASHMAP_NAME, _bucket_nbr)(HASHMAP_NAME *hmap);												  \
 
 #define HASHMAP_IMPL(HASHMAP_NAME, HASHMAP_KEY_TYPE, HASHMAP_VALUE_TYPE) _HASHMAP_IMPL(HASHMAP_NAME, HASHMAP_KEY_TYPE, HASHMAP_VALUE_TYPE, CAT(HASHMAP_NAME, Bucket))
 
@@ -355,6 +358,38 @@ static int hash(void *key, size_t type_size, size_t nbr_bucket) {
 		free(hmap->bucket);																							  \
 		hmap->bucket = NULL;																						  \
 	}																												  \
+																					\
+	void FUNC_DECL(HASHMAP_NAME, _rehash)(HASHMAP_NAME *hmap) {												\
+		size_t new_bucket_nbr = hmap->nbr_bucket * 2;\
+		printf("Rehashing\n");\
+		hmap->bucket = (HASHMAP_BUCKET **)realloc(hmap->bucket, new_bucket_nbr * sizeof(HASHMAP_BUCKET *));	\
+		for (size_t i = hmap->nbr_bucket; i < new_bucket_nbr; i++) {\
+			hmap->bucket[i] = NULL;\
+		}\
+		for (size_t i = 0; i < hmap->nbr_bucket; i++) {\
+			HASHMAP_BUCKET *entries = hmap->bucket[i];\
+			HASHMAP_BUCKET *prev = entries;\
+			while (entries != NULL) {\
+				int new_index = hash((void *)&entries->key, sizeof(HASHMAP_KEY_TYPE), new_bucket_nbr);\
+				if (new_index == i) {\
+					prev = entries;\
+					entries = entries->next;\
+					continue;\
+				}\
+				prev->next = entries->next;\
+				if (hmap->bucket[new_index] == NULL) {\
+					hmap->bucket[new_index] = entries;\
+				} else {\
+					entries->next = hmap->bucket[new_index];\
+					hmap->bucket[new_index] = entries;\
+				}\
+				printf("New %zu -> %d\n", i, new_index);\
+				prev = entries;\
+				entries = entries->next;																	\
+			}																								\
+		}																									\
+		hmap->nbr_bucket = new_bucket_nbr;\
+	}																												  \
 																													  \
 	void FUNC_DECL(HASHMAP_NAME, _print)(HASHMAP_NAME *hmap) {														  \
 		for (size_t i = 0; i < hmap->nbr_bucket; i++) {																  \
@@ -368,8 +403,16 @@ static int hash(void *key, size_t type_size, size_t nbr_bucket) {
 		}																											  \
 	}																												  \
 																													  \
-	float FUNC_DECL(HASHMAP_NAME, _load_factor)(HASHMAP_NAME *hmap) {			\
-		return (hmap->nbr_stored_ele / (float)hmap->nbr_bucket);				\
-	}																			\
+	inline float FUNC_DECL(HASHMAP_NAME, _load_factor)(HASHMAP_NAME *hmap) {										  \
+		return (hmap->nbr_stored_ele / (float)hmap->nbr_bucket);													  \
+	}																												  \
+																													  \
+	inline size_t FUNC_DECL(HASHMAP_NAME, _size)(HASHMAP_NAME *hmap) {												  \
+		return (hmap->nbr_stored_ele);																				  \
+	}																												  \
+																													  \
+	inline size_t FUNC_DECL(HASHMAP_NAME, _bucket_nbr)(HASHMAP_NAME *hmap) {										  \
+		return (hmap->nbr_bucket);																					  \
+	}																												  \
 // End Hashmap
 

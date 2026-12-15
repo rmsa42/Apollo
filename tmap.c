@@ -24,6 +24,43 @@ void test() {
 	HMap_free(&hmap);
 }
 
+void test_rehash() {
+	HMap hmap = HMap_init();
+	size_t bucket_count = HMap_bucket_nbr(&hmap);
+	int key = 1;
+
+	//HMap_push(&hmap, 10, 30);
+	int index = hash((void *)&key, sizeof(int), bucket_count);
+	key = 15;
+	int index2 = hash((void *)&key, sizeof(int), bucket_count);
+	printf("Index %d %d\n", index, index2);
+
+	key = 1;
+	index = hash((void *)&key, sizeof(int), 26);
+	key = 15;
+	index2 = hash((void *)&key, sizeof(int), 26);
+	printf("Index %d %d\n", index, index2);
+
+	HMap_push(&hmap, 200, 30);
+	HMap_push(&hmap, 43, 30);
+	HMap_push(&hmap, 2, 30);
+	HMap_push(&hmap, 2, 30);
+	HMap_push(&hmap, 4, 30);
+	HMap_push(&hmap, 6, 30);
+	HMap_push(&hmap, 13, 30);
+
+	HMap_push(&hmap, 1, 30);
+	HMap_push(&hmap, 15, 30);
+
+	printf("Old hmap %p\n", hmap.bucket);
+	HMap_print(&hmap);
+	HMap_rehash(&hmap);
+	printf("New hmap %p\n", hmap.bucket);
+	HMap_print(&hmap);
+
+	HMap_free(&hmap);
+}
+
 int main() {
 	HMap hmap = HMap_init();
 
@@ -42,7 +79,12 @@ int main() {
 	HMap_push(&hmap, 30, 40);
 	printf("Get %d\n", HMap_get(&hmap, 30));
 	printf("Load Factor %f\n", HMap_load_factor(&hmap));
+	printf("Size %zu, BucketNbr %zu\n", HMap_size(&hmap), HMap_bucket_nbr(&hmap));
+
+	//HMap_rehash(&hmap);
 
 	HMap_free(&hmap);
+
+	test_rehash();
 	return (0);
 }
